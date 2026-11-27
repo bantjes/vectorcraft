@@ -317,7 +317,7 @@ pub fn things() -> Vec<Thing> {
         }
     }
     for (title, items) in crate::menus::menu_tree() {
-        menu_things(title, &tl!(title).to_string(), &items, &mut out);
+        menu_things(title, tl!(title), &items, &mut out);
     }
     out
 }
@@ -447,10 +447,10 @@ pub fn show(app: &mut VectorcraftApp, ui: &mut Ui) {
     ui.add_space(4.0);
     let frame = ui.ctx().cumulative_frame_nr();
     ui.ctx().data_mut(|d| d.insert_temp(shown_id(), frame));
-    if let Some((tool, to)) = drop_shelves(ui, &t) {
-        if let Err(e) = app.run("closet.set", json!({ "key": format!("tool:{tool}"), "shelf": to.name() })) {
-            app.ui.status = e;
-        }
+    if let Some((tool, to)) = drop_shelves(ui, &t)
+        && let Err(e) = app.run("closet.set", json!({ "key": format!("tool:{tool}"), "shelf": to.name() }))
+    {
+        app.ui.status = e;
     }
     ui.add_space(4.0);
     let query = widgets::search_field(ui, egui::Id::unique("closet-search"), "Search");

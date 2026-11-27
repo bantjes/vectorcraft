@@ -73,8 +73,7 @@ fn merged(a: &CubicBez, b: &CubicBez) -> Option<CubicBez> {
 }
 
 fn remove_between(sp: &mut SubPath) {
-    while let Some(i) = (0..sp.anchors.len()).find(|&i| removable(sp, i).is_some()) {
-        let c = removable(sp, i).expect("found removable");
+    while let Some((i, c)) = (0..sp.anchors.len()).find_map(|i| removable(sp, i).map(|c| (i, c))) {
         let n = sp.anchors.len();
         let (prev, next) = ((i + n - 1) % n, (i + 1) % n);
         sp.anchors[prev].h_out = c.p1;

@@ -1,0 +1,5 @@
+# The Rust version Marian Vectorcraft is known to build with. Change it on purpose, after a
+# successful build and test run with the newer version.
+[toolchain]
+channel = "1.100.0"
+components = ["rustfmt", "clippy"]

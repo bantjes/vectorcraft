@@ -587,7 +587,7 @@ fn spin_generic(
 pub(super) fn spinner_step(value: f64, step: f64, min: f64, up: bool, modifiers: egui::Modifiers) -> f64 {
     let multiplier = STEPS.iter().find(|(m, _)| modifiers.matches_logically(*m)).map_or(1.0, |(_, factor)| *factor);
     let delta = step * multiplier;
-    let next = if multiplier > 1.0 || !(delta > 0.0) {
+    let next = if multiplier > 1.0 || delta.is_nan() || delta <= 0.0 {
         value + if up { delta } else { -delta }
     } else {
         round_to(step_to_multiple(value, delta, if up { 1.0 } else { -1.0 }), 6)
