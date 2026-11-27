@@ -197,6 +197,30 @@ fn origin_params(d: &Dialog, mut p: Value) -> Value {
     p
 }
 
+/// The fields Scale, Reflect and Shear remember from one use to the next.
+fn remembered(kind: &str) -> Option<&'static [&'static str]> {
+    match kind {
+        "scale" => Some(&["sx", "sy", "uniform"]),
+        "reflect" => Some(&["axis", "angle"]),
+        "shear" => Some(&["angle", "axis"]),
+        _ => None,
+    }
+}
+
+/// `fields`, a Scale, Reflect or Shear dialog's defaults, with the values it was last confirmed
+/// with in their place (the app's own behaviour: tests open on the defaults).
+pub(crate) fn last_fields(app: &VectorcraftApp, kind: &str, mut fields: Value) -> Value {
+    if cfg!(test) || remembered(kind).is_none() {
+        return fields;
+    }
+    if let (Some(last), Some(f)) = (app.ui.transform_last.get(kind).and_then(Value::as_object), fields.as_object_mut()) {
+        for (k, v) in last {
+            f.insert(k.clone(), v.clone());
+        }
+    }
+    fields
+}
+
 /// The dialog's command and its params (Scale's without its scale options).
 fn command(app: &VectorcraftApp, d: &Dialog) -> (&'static str, Value) {
     let (id, mut params) = match d.kind.as_str() {
@@ -238,6 +262,15 @@ fn confirm(app: &mut VectorcraftApp, d: &Dialog) -> Result<Value, String> {
     if d.kind == "rotate" {
         // Rotate opens on the angle it was last confirmed with.
         app.ui.rotate_angle = Some(d.f64("angle", 90.0));
+        app.prefs_changed = true;
+    }
+    // Scale, Reflect and Shear open on the values they were last confirmed with.
+    if let Some(keys) = remembered(&d.kind) {
+        let kept: serde_json::Map<String, Value> = keys.iter().filter_map(|k| Some(((*k).to_string(), d.fields.get(*k)?.clone()))).collect();
+        if !app.ui.transform_last.is_object() {
+            app.ui.transform_last = json!({});
+        }
+        app.ui.transform_last[d.kind.as_str()] = Value::Object(kept);
         app.prefs_changed = true;
     }
     if d.kind == "move" {

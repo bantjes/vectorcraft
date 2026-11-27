@@ -547,6 +547,17 @@ pub struct UiState {
     /// The angle the Rotate dialog was last confirmed with (none: never used, it opens on 90°).
     #[serde(default)]
     pub rotate_angle: Option<f64>,
+    /// The fields the Scale, Reflect and Shear dialogs were last confirmed with, by dialog id
+    /// (null: never used): each opens on its own.
+    #[serde(default)]
+    pub transform_last: Value,
+    /// Edit › Color Settings… was chosen: the Separations Preview panel scrolls to its Color
+    /// Settings when it next draws.
+    #[serde(skip)]
+    pub scroll_to_color_settings: bool,
+    /// The format Export As was last confirmed with (none: never used, it opens on PNG).
+    #[serde(default)]
+    pub export_format: Option<String>,
     /// The Transform Each fields it was last confirmed with (scale, move, rotate, reflect, random,
     /// reference point, Transform Objects and Preview, not Copy; null: never used): it opens on
     /// them (#1732).
@@ -860,6 +871,9 @@ impl Default for UiState {
             simplify: Value::Null,
             move_options: Value::Null,
             rotate_angle: None,
+            transform_last: Value::Null,
+            export_format: None,
+            scroll_to_color_settings: false,
             transform_each: Value::Null,
             home: None,
             layers_panel: Default::default(),

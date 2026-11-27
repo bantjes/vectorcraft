@@ -267,9 +267,11 @@ pub fn show(app: &mut VectorcraftApp, ui: &mut Ui) {
     }
     // The grid behind the art (Guides & Grid › Grids In Back), else over it below.
     let grid_look = app.ui.view.grid.then(|| LineLook::grid(&app.session.prefs));
+    // The gridlines go through the ruler origin when the app has them follow it.
+    let grid_origin = if vectorcraft_engine::tools::grid_follows_ruler_origin() { app.ruler_origin() } else { Point::ZERO };
     let grids_in_back = app.session.prefs.grids_in_back;
     if let Some(look) = grid_look.filter(|_| grids_in_back) {
-        grid(&painter, &xf, doc.grid.spacing, doc.grid.subdivisions, look);
+        grid(&painter, &xf, doc.grid.spacing, doc.grid.subdivisions, look, grid_origin);
     }
 
     // Artwork raster.
@@ -488,12 +490,12 @@ pub fn show(app: &mut VectorcraftApp, ui: &mut Ui) {
         }
     }
     if let Some(look) = grid_look.filter(|_| !grids_in_back) {
-        grid(&painter, &xf, doc.grid.spacing, doc.grid.subdivisions, look);
+        grid(&painter, &xf, doc.grid.spacing, doc.grid.subdivisions, look, grid_origin);
     }
     // The pixel grid (Guides & Grid › Show Pixel Grid (Above 600% Zoom)): in Pixel Preview from
     // 600% zoom, a line at every document pixel over the art, so the pixels it rasterizes to show.
     if app.ui.view.pixel_preview && v.zoom >= PIXEL_GRID_ZOOM && app.session.prefs.show_pixel_grid {
-        grid(&painter, &xf, 1.0, 1, LineLook { color: PIXEL_GRID, dots: false });
+        grid(&painter, &xf, 1.0, 1, LineLook { color: PIXEL_GRID, dots: false }, Point::ZERO);
     }
     // Artboard edges and names. The Artboard tool labels its active artboard itself (following
     // a move or resize): that one isn't named twice.

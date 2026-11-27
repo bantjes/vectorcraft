@@ -147,6 +147,27 @@ fn main() -> std::process::ExitCode {
     mac_fonts::install();
     vectorcraft_engine::save_new_documents_as_pdf(true);
     vectorcraft_engine::open_documents_with_layers_closed(true);
+    // The grid, and Snap to Grid, start from the ruler origin wherever it is dragged.
+    vectorcraft_engine::tools::set_grid_follows_ruler_origin(true);
+    // Copy puts a PDF of the art on the clipboard too, which page-layout apps paste as art.
+    vectorcraft_ui_egui::sysclip::always_copy_pdf(true);
+    // Font menus without the script/kind filters and without the Noto fonts for other scripts.
+    vectorcraft_ui_egui::font_menu::set_font_menu_options(true, true);
+    // The RGB working space starts as Adobe RGB (1998)'s primaries, white point and gamma.
+    {
+        use vectorcraft_engine::color::cms;
+        let settings = cms::ColorSettings { rgb: cms::WIDE_GAMUT_RGB.into(), ..cms::ColorSettings::default() };
+        // Left at sRGB if that ever fails: colours still show, only in the smaller space.
+        let _ = cms::set_active(&settings);
+    }
+    // New type starts in Surveyor Text Book 11/14, then in whatever font, size and leading were
+    // applied to type last.
+    vectorcraft_engine::set_new_type_defaults(Some(vectorcraft_engine::NewTypeDefaults {
+        family: "Surveyor Text".into(),
+        style: "Book".into(),
+        size: 11.0,
+        leading: Some(14.0),
+    }));
     // VectorCraft's own Fonts folder, which text.addFontFiles copies fonts into.
     prefs_dir::install_fonts();
     // The log file lives in the settings directory, next to the preferences; opened after the

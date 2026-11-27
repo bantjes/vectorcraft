@@ -159,9 +159,14 @@ pub fn run_ui_command(app: &mut VectorcraftApp, id: &str, p: &Value) -> Option<R
             Ok(Value::Null)
         }
         // Edit → Color Settings… / Assign Profile… (no params): show the colour-management panel.
+        // The panel is shown wherever it lives (a flyout, a group, a floating window, or floated
+        // when it has no place), and scrolled to its Color Settings.
         "edit.colorSettings" | "edit.assignProfile" if p.as_object().is_none_or(|o| o.is_empty()) => {
-            app.ui.open_panel = Some("separations".into());
+            if !crate::panel_docking::showing(&app.ui, "separations") {
+                let _ = app.run("window.panel", json!({"panel": "separations"}));
+            }
             app.ui.dock = true;
+            app.ui.scroll_to_color_settings = true;
             app.session.execute(id, p).map_err(|e| e.to_string())
         }
         "view.outline" => flag(&mut app.ui.view.outline),
@@ -606,6 +611,26 @@ pub fn run_ui_command(app: &mut VectorcraftApp, id: &str, p: &Value) -> Option<R
         "ui.colorGuideLimit" => crate::panels::color_guide::set_limit(app, p),
         "ui.colorPanel" => crate::panels::color::command(app, p),
         "ui.savePdfDialog" => crate::dialogs::open_save_pdf(app, p),
+        // Export As TIFF…: straight to the save panel, then the TIFF options (no format step).
+        "file.exportAs" if s("path").is_none() && p.get("direct").and_then(Value::as_bool) == Some(true) => {
+            let id = s("format").unwrap_or_else(|| "tiff".into());
+            match vectorcraft_engine::cmd::fileio::format(&id) {
+                Some(f) if f.raster => io::export_path(app, None, f).map(|path| {
+                    let mut params = json!({ "format": f.id, "path": path, "useArtboards": false });
+                    if let Some(o) = p.as_object() {
+                        for (k, v) in o.iter().filter(|(k, _)| !matches!(k.as_str(), "direct" | "format" | "path")) {
+                            params[k] = v.clone();
+                        }
+                    }
+                    crate::dialogs::open_raster_options(app, f, params);
+                    Value::Null
+                }),
+                _ => {
+                    crate::dialogs::open_export_as(app, Some(&id), p);
+                    Ok(Value::Null)
+                }
+            }
+        }
         "file.exportAs" if s("path").is_none() => {
             crate::dialogs::open_export_as(app, s("format").as_deref(), p);
             Ok(Value::Null)

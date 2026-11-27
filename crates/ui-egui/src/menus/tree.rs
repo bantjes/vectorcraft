@@ -53,6 +53,7 @@ pub fn menu_tree_named(english_names: bool) -> Vec<(&'static str, Vec<Item>)> {
                     vec![
                         c("Export for Screens…", "file.exportForScreens"),
                         c("Export As…", "file.exportAs"),
+                        cp("Export As TIFF…", "file.exportAs", json!({"format": "tiff", "direct": true})),
                         c("Export As SVG…", "file.export.svg"),
                         c("Export As PNG…", "file.export.png"),
                         c("Save for Web (Legacy)…", "file.saveForWeb"),
@@ -647,15 +648,7 @@ pub fn menu_tree_named(english_names: bool) -> Vec<(&'static str, Vec<Item>)> {
                 sub("Symbol Libraries", crate::panels::symbols::window_menu()),
             ],
         ),
-        (
-            "Help",
-            vec![
-                c("Search Commands…", "help.commandPalette"),
-                todos("VectorCraft Help…", "F1"),
-                Sep,
-                c("About VectorCraft", "help.about"),
-            ],
-        ),
+        ("Help", vec![c("Search Commands…", "help.commandPalette"), todos("VectorCraft Help…", "F1"), Sep, c("About VectorCraft", "help.about")]),
     ]
 }
 

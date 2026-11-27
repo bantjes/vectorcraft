@@ -288,6 +288,15 @@ mod spinner_modifier_tests {
         assert_eq!(spinner_step(14.0, 1.0, 0.0, false, egui::Modifiers::COMMAND), 13.9);
         assert_eq!(spinner_step(0.0, 1.0, 0.0, false, egui::Modifiers::SHIFT), 0.0);
     }
+
+    #[test]
+    fn a_click_goes_to_the_next_whole_number() {
+        assert_eq!(spinner_step(14.4, 1.0, 0.0, true, egui::Modifiers::NONE), 15.0);
+        assert_eq!(spinner_step(15.0, 1.0, 0.0, true, egui::Modifiers::NONE), 16.0);
+        assert_eq!(spinner_step(14.4, 1.0, 0.0, false, egui::Modifiers::NONE), 14.0);
+        assert_eq!(spinner_step(14.0, 1.0, 0.0, false, egui::Modifiers::NONE), 13.0);
+        assert_eq!(spinner_step(14.45, 1.0, 0.0, true, egui::Modifiers::COMMAND), 14.5);
+    }
 }
 
 #[cfg(test)]

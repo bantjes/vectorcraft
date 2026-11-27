@@ -94,6 +94,29 @@ const FALLBACK_SAMPLE: &str = "Sample";
 /// The script filter's choices: all, Japanese, Latin, Thai.
 const SCRIPTS: usize = 4;
 
+/// The narrowest the open font menu gets.
+const MENU_MIN_WIDTH: f32 = 440.0;
+
+static HIDE_FILTERS: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+static HIDE_NOTO: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// An app's own font menu: without the script, kind and technology filters (`hide_filters`), and
+/// without the system's Noto families for other scripts unless searched for (`hide_noto`).
+pub fn set_font_menu_options(hide_filters: bool, hide_noto: bool) {
+    HIDE_FILTERS.store(hide_filters, std::sync::atomic::Ordering::Relaxed);
+    HIDE_NOTO.store(hide_noto, std::sync::atomic::Ordering::Relaxed);
+}
+
+fn filters_shown() -> bool {
+    !HIDE_FILTERS.load(std::sync::atomic::Ordering::Relaxed)
+}
+
+/// Is `family` one the font menus leave out unless searched for: a Noto family (the many macOS
+/// ships for other scripts), when the app hides them?
+pub(crate) fn hidden_family(family: &str) -> bool {
+    HIDE_NOTO.load(std::sync::atomic::Ordering::Relaxed) && family.get(..5).is_some_and(|p| p.eq_ignore_ascii_case("noto "))
+}
+
 fn script_label(i: usize) -> &'static str {
     match i {
         // CJK families use the `japanese` font trait; Chinese UI calls this 汉字 (#2206).
@@ -329,43 +352,49 @@ fn header<'s>(ui: &mut Ui, state_id: egui::Id, st: &'s mut MenuState, current: &
     if ui.memory(|m| m.focused().is_none()) {
         ui.memory_mut(|m| m.request_focus(field.with("edit")));
     }
+    // Wide enough for a family's name beside its sample, however narrow the field.
+    if !filters_shown() {
+        ui.set_min_width(MENU_MIN_WIDTH);
+    }
     let query = widgets::search_field(ui, field, tl!("Search")).to_lowercase();
-    // The filters: script, then kind, then font technology.
+    // The filters: script, then kind, then font technology (left out when the app hides them).
     let mut refilter = false;
-    ui.horizontal_wrapped(|ui| {
-        ui.spacing_mut().item_spacing = vec2(4.0, 2.0);
-        for i in 0..SCRIPTS {
-            if ui.selectable_label(st.script == i, egui::RichText::new(script_label(i)).size(11.0)).clicked() {
-                st.script = i;
+    if filters_shown() {
+        ui.horizontal_wrapped(|ui| {
+            ui.spacing_mut().item_spacing = vec2(4.0, 2.0);
+            for i in 0..SCRIPTS {
+                if ui.selectable_label(st.script == i, egui::RichText::new(script_label(i)).size(11.0)).clicked() {
+                    st.script = i;
+                    refilter = true;
+                }
+            }
+        });
+        ui.horizontal_wrapped(|ui| {
+            ui.spacing_mut().item_spacing = vec2(4.0, 2.0);
+            if ui.selectable_label(st.favorites_only, egui::RichText::new("★").size(11.0)).on_hover_text(tl!("Favorites")).clicked() {
+                st.favorites_only = !st.favorites_only;
                 refilter = true;
             }
-        }
-    });
-    ui.horizontal_wrapped(|ui| {
-        ui.spacing_mut().item_spacing = vec2(4.0, 2.0);
-        if ui.selectable_label(st.favorites_only, egui::RichText::new("★").size(11.0)).on_hover_text(tl!("Favorites")).clicked() {
-            st.favorites_only = !st.favorites_only;
-            refilter = true;
-        }
-        if ui.selectable_label(st.class.is_none(), egui::RichText::new(tl!("Any Kind")).size(11.0)).clicked() {
-            st.class = None;
-            refilter = true;
-        }
-        for c in FontClass::ALL {
-            if ui.selectable_label(st.class == Some(c), egui::RichText::new(class_label(c)).size(11.0)).clicked() {
-                st.class = if st.class == Some(c) { None } else { Some(c) };
+            if ui.selectable_label(st.class.is_none(), egui::RichText::new(tl!("Any Kind")).size(11.0)).clicked() {
+                st.class = None;
                 refilter = true;
             }
-        }
-    });
-    ui.horizontal_wrapped(|ui| {
-        ui.spacing_mut().item_spacing = vec2(4.0, 2.0);
-        ui.label(egui::RichText::new(tl!("Font Technology")).size(11.0).color(t.text_dim));
-        if ui.selectable_label(st.variable_only, egui::RichText::new(variable_label()).size(11.0)).clicked() {
-            st.variable_only = !st.variable_only;
-            refilter = true;
-        }
-    });
+            for c in FontClass::ALL {
+                if ui.selectable_label(st.class == Some(c), egui::RichText::new(class_label(c)).size(11.0)).clicked() {
+                    st.class = if st.class == Some(c) { None } else { Some(c) };
+                    refilter = true;
+                }
+            }
+        });
+        ui.horizontal_wrapped(|ui| {
+            ui.spacing_mut().item_spacing = vec2(4.0, 2.0);
+            ui.label(egui::RichText::new(tl!("Font Technology")).size(11.0).color(t.text_dim));
+            if ui.selectable_label(st.variable_only, egui::RichText::new(variable_label()).size(11.0)).clicked() {
+                st.variable_only = !st.variable_only;
+                refilter = true;
+            }
+        });
+    }
     let enter = ui.input(|i| i.key_pressed(egui::Key::Enter));
     let db = vectorcraft_text::FontDb::global();
     // The current family by its own name (a document may name it in Japanese: ヒラギノ角ゴシック),
@@ -393,6 +422,10 @@ fn header<'s>(ui: &mut Ui, state_id: egui::Id, st: &'s mut MenuState, current: &
                 return false;
             }
             if st.favorites_only && !favorite(f) {
+                return false;
+            }
+            // Hidden system families (the Noto fonts for other scripts) list only when searched for.
+            if query.is_empty() && hidden_family(f) && !f.eq_ignore_ascii_case(&st.current) {
                 return false;
             }
             if st.script == 0 && st.class.is_none() && !st.variable_only {

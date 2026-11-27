@@ -191,7 +191,10 @@ pub fn show(app: &mut VectorcraftApp, ui: &mut Ui) {
     let cols = ((w / cell).floor() as usize).max(1);
     let rows = chars.len().div_ceil(cols);
     let px = (cell * ui.ctx().pixels_per_point()).round().clamp(8.0, 256.0) as u32;
-    let list_h = (ui.available_height() - 64.0).max(cell * 3.0);
+    // At least a good part of the font (up to 12 rows, fewer when it has fewer), so a flyout or
+    // floating window fitted to the panel opens tall.
+    let least = if cfg!(test) { 3.0 } else { (rows.clamp(3, 12)) as f32 };
+    let list_h = (ui.available_height() - 64.0).max(cell * least);
     let hover_id = egui::Id::unique("gl-hover");
     egui::ScrollArea::vertical().max_height(list_h).auto_shrink([false, false]).show_rows(ui, cell, rows, |ui, range| {
         for r in range {

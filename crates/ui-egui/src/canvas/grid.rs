@@ -106,7 +106,8 @@ pub(super) fn clip_segment(a: Pos2, b: Pos2, r: egui::Rect) -> Option<(Pos2, Pos
 /// The grid (View → Show Grid): a gridline every `spacing` and `subdiv` lighter lines between
 /// (left out when they would crowd). In the Dots style, a dot where gridlines cross the
 /// subdivisions instead.
-pub(super) fn grid(p: &egui::Painter, xf: &Xf, spacing: f64, subdiv: u32, look: LineLook) {
+/// The gridlines go through `origin` (the ruler origin when the grid follows it).
+pub(super) fn grid(p: &egui::Painter, xf: &Xf, spacing: f64, subdiv: u32, look: LineLook, origin: Point) {
     // The painter clips to the canvas.
     let view = view_bounds(xf);
     let sub = spacing / subdiv.max(1) as f64;
@@ -115,16 +116,17 @@ pub(super) fn grid(p: &egui::Painter, xf: &Xf, spacing: f64, subdiv: u32, look: 
     if step * xf.zoom < 4.0 || (look.dots && spacing * xf.zoom < 8.0) {
         return;
     }
-    let major = |v: f64| (v / spacing - (v / spacing).round()).abs() < 1e-6;
+    let (ox, oy) = if origin.is_finite() { (origin.x, origin.y) } else { (0.0, 0.0) };
+    let major = |v: f64, o: f64| ((v - o) / spacing - ((v - o) / spacing).round()).abs() < 1e-6;
     // The lines across the view (where along their axis), at least 4 px apart (and capped).
-    let lines = |from: f64, to: f64| {
-        let first = (from / step).floor();
-        (0..10_000u32).map(move |i| (first + f64::from(i)) * step).take_while(move |v| *v <= to)
+    let lines = |from: f64, to: f64, o: f64| {
+        let first = ((from - o) / step).floor();
+        (0..10_000u32).map(move |i| (first + f64::from(i)) * step + o).take_while(move |v| *v <= to)
     };
     if look.dots {
         let mut mesh = egui::Mesh::default();
-        for x in lines(view.x0, view.x1) {
-            for y in lines(view.y0, view.y1).filter(|y| major(x) || major(*y)) {
+        for x in lines(view.x0, view.x1, ox) {
+            for y in lines(view.y0, view.y1, oy).filter(|y| major(x, ox) || major(*y, oy)) {
                 mesh.add_colored_rect(egui::Rect::from_center_size(xf.to_screen(Point::new(x, y)), vec2(1.5, 1.5)), look.color);
             }
         }
@@ -133,11 +135,11 @@ pub(super) fn grid(p: &egui::Painter, xf: &Xf, spacing: f64, subdiv: u32, look: 
     }
     let minor = look.color.gamma_multiply(0.4);
     let stroke = |major: bool| Stroke::new(1.0, if major { look.color } else { minor });
-    for x in lines(view.x0, view.x1) {
-        p.line_segment([xf.to_screen(Point::new(x, view.y0)), xf.to_screen(Point::new(x, view.y1))], stroke(major(x)));
+    for x in lines(view.x0, view.x1, ox) {
+        p.line_segment([xf.to_screen(Point::new(x, view.y0)), xf.to_screen(Point::new(x, view.y1))], stroke(major(x, ox)));
     }
-    for y in lines(view.y0, view.y1) {
-        p.line_segment([xf.to_screen(Point::new(view.x0, y)), xf.to_screen(Point::new(view.x1, y))], stroke(major(y)));
+    for y in lines(view.y0, view.y1, oy) {
+        p.line_segment([xf.to_screen(Point::new(view.x0, y)), xf.to_screen(Point::new(view.x1, y))], stroke(major(y, oy)));
     }
 }
 

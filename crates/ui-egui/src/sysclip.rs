@@ -72,6 +72,15 @@ pub(crate) fn import_command(f: &Flavour, center: Option<[f64; 2]>) -> (&'static
     }
 }
 
+/// Copy always offers other apps a PDF of the art, whatever Preferences › Clipboard Handling says
+/// (an app's own choice; off by default).
+static ALWAYS_COPY_PDF: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Have Copy always offer a PDF ([`ALWAYS_COPY_PDF`]).
+pub fn always_copy_pdf(on: bool) {
+    ALWAYS_COPY_PDF.store(on, Ordering::Relaxed);
+}
+
 impl VectorcraftApp {
     /// After Copy or Cut: offer the copied objects to other apps. With the system clipboard
     /// service, the background worker makes the formats from a copy of the clipboard
@@ -91,7 +100,8 @@ impl VectorcraftApp {
             }
             return;
         }
-        let (clip, svg, pdf) = (self.session.clipboard.clone(), self.session.prefs.copy_as_svg, self.session.prefs.copy_as_pdf);
+        let pdf = self.session.prefs.copy_as_pdf || ALWAYS_COPY_PDF.load(Ordering::Relaxed);
+        let (clip, svg) = (self.session.clipboard.clone(), self.session.prefs.copy_as_svg);
         let latest = self.clipboard_publishing.latest.clone();
         let n = latest.fetch_add(1, Ordering::SeqCst).wrapping_add(1);
         self.clipboard_publishing.pending = true;

@@ -86,6 +86,10 @@ fn profile_dropdown(ui: &mut Ui, id: &str, current: &str, kind: ProfileKind, ext
 fn settings_section(app: &mut VectorcraftApp, ui: &mut Ui) {
     let st = cms::active_settings();
     widgets::section_header(ui, tl!("Color Settings"));
+    // Edit › Color Settings… / Assign Profile… brings this section into view.
+    if std::mem::take(&mut app.ui.scroll_to_color_settings) {
+        ui.scroll_to_cursor(Some(egui::Align::TOP));
+    }
     ui.horizontal(|ui| {
         ui.label(tl!("RGB:"));
         if let Some(n) = profile_dropdown(ui, "cms-rgb", &st.rgb, ProfileKind::Rgb, None) {

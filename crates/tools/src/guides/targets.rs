@@ -435,12 +435,12 @@ impl Targets {
     /// The gridlines (one every `step` from the page's origin, as
     /// [`vectorcraft_geom::snap::snap_to_grid`] places them) at and either side of the nearest one
     /// to each of `points`, as lines to line up with.
-    pub(super) fn grid_lines(points: impl IntoIterator<Item = Point>, step: f64) -> Self {
+    pub(super) fn grid_lines(points: impl IntoIterator<Item = Point>, step: f64, origin: Point) -> Self {
         let mut t = Targets::default();
-        let line = |v: f64, k: i32| vectorcraft_geom::snap::snap_to_grid(v, step, 0.0) + f64::from(k) * step;
+        let line = |v: f64, o: f64, k: i32| vectorcraft_geom::snap::snap_to_grid(v, step, o) + f64::from(k) * step;
         for p in points {
             for k in -1..=1 {
-                let (x, y) = (line(p.x, k), line(p.y, k));
+                let (x, y) = (line(p.x, origin.x, k), line(p.y, origin.y, k));
                 t.xs.push((x, Point::new(x, p.y), Kind::Guide));
                 t.ys.push((y, Point::new(p.x, y), Kind::Guide));
             }

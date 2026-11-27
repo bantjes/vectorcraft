@@ -75,6 +75,7 @@ pub(super) fn font_items(english_names: bool) -> Vec<Item> {
     if items.0 != generation || items.1 != english_names {
         let list = fams
             .iter()
+            .filter(|f| !crate::font_menu::hidden_family(f))
             .map(|f| {
                 let english = f.as_str();
                 let shown = db.family_display_name(english, english_names);

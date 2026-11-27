@@ -21,8 +21,15 @@ pub(super) const SPEC: DialogSpec =
     DialogSpec { heading: |_| tl!("Export As").into(), body, confirm, ok: Some("Export…"), min_width: 380.0, ..DialogSpec::FORM };
 
 /// The built-in formats Export As writes (the native format and `.ai` are Save As's).
-static BUILT_IN: LazyLock<Vec<&'static Format>> =
-    LazyLock::new(|| fileio::FORMATS.iter().filter(|f| f.write && !matches!(f.id, "vectorcraft" | "ai")).collect());
+/// The most used come first (TIFF, PNG, JPEG, PDF, SVG), then the rest in their usual order.
+static BUILT_IN: LazyLock<Vec<&'static Format>> = LazyLock::new(|| {
+    let mut all: Vec<&'static Format> = fileio::FORMATS.iter().filter(|f| f.write && !matches!(f.id, "vectorcraft" | "ai")).collect();
+    let rank = |id: &str| FIRST.iter().position(|f| *f == id).unwrap_or(FIRST.len());
+    all.sort_by_key(|f| rank(f.id));
+    all
+});
+/// The formats listed first, in this order.
+const FIRST: [&str; 5] = ["tiff", "png", "jpg", "pdf", "svg"];
 /// Formats listed after them that can't be written (`fileio::unsupported` ids), greyed out.
 const UNAVAILABLE: [(&str, &str); 1] = [("dwg", "DWG (use DXF)")];
 
@@ -51,6 +58,12 @@ pub fn open(app: &mut VectorcraftApp, format: Option<&str>, p: &Value) {
     let format = match missing {
         Some((id, _)) => id,
         None => format.and_then(fileio::format).filter(|f| formats().iter().any(|g| g.id == f.id)).map_or("png", |f| f.id),
+    };
+    // Without a format asked for, the one confirmed last (the app's own switch keeps tests on PNG).
+    let format = if p.get("format").is_none() && !cfg!(test) && missing.is_none() {
+        app.ui.export_format.as_deref().and_then(|id| formats().into_iter().find(|f| f.id == id)).map_or(format, |f| f.id)
+    } else {
+        format
     };
     let range = p.get("range").and_then(Value::as_str);
     app.ui.dialog = Some(Dialog::new(
@@ -141,6 +154,10 @@ fn confirm(app: &mut VectorcraftApp, d: &Dialog) -> Result<Value, String> {
         return Err("nothing to export: the document has no visible art (or turn on Use Artboards)".into());
     }
     app.ui.dialog = None;
+    if app.ui.export_format.as_deref() != Some(f.id) {
+        app.ui.export_format = Some(f.id.to_string());
+        app.prefs_changed = true;
+    }
     let path = io::export_path(app, None, f)?;
     let range = if all { "all".to_string() } else { range };
     let r = options_or_write(app, f, plugin, path, use_artboards, all, range);

@@ -31,11 +31,11 @@ pub(super) fn menu_dialog(app: &VectorcraftApp, id: &str) -> Option<(&'static st
         // Move opens on the offset moved last and the checkboxes it was last confirmed with.
         "object.move" => ("move", crate::dialogs::transform::move_fields(app)),
         "object.rotate" => ("rotate", json!({"angle": app.ui.rotate_angle.filter(|a| a.is_finite()).unwrap_or(90.0)})),
-        "object.scale" => ("scale", json!({"sx": 100, "sy": 100, "uniform": true})),
+        "object.scale" => ("scale", crate::dialogs::transform::last_fields(app, "scale", json!({"sx": 100, "sy": 100, "uniform": true}))),
         // Transform Each opens on the values it was last confirmed with (#1732).
         "object.transformEach" => (crate::dialogs::transform_each::KIND, crate::dialogs::transform_each::open_fields(app)),
-        "object.reflect" => ("reflect", json!({"axis": "vertical", "angle": 90})),
-        "object.shear" => ("shear", json!({"angle": 0, "axis": "horizontal"})),
+        "object.reflect" => ("reflect", crate::dialogs::transform::last_fields(app, "reflect", json!({"axis": "vertical", "angle": 90}))),
+        "object.shear" => ("shear", crate::dialogs::transform::last_fields(app, "shear", json!({"angle": 0, "axis": "horizontal"}))),
         "path.average" => ("average", json!({"axis": "both"})),
         // Offset Path opens on the values it was last confirmed with.
         "object.path.offsetPath" if app.ui.offset_path.is_object() => ("offsetPath", app.ui.offset_path.clone()),

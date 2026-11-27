@@ -55,7 +55,7 @@ mod context;
 mod cursor;
 mod input;
 
-pub use context::{PaintDefaults, ScreenFrame, ToolContext};
+pub use context::{PaintDefaults, ScreenFrame, ToolContext, grid_follows_ruler_origin, set_grid_follows_ruler_origin};
 pub use cursor::Cursor;
 pub use input::{Action, Mods, PointerEvent, PointerKind, ToolKey};
 

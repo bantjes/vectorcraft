@@ -44,6 +44,9 @@ pub fn dropdown_with(
     dropdown_with_named(ui, id, None, current, options, width, enabled)
 }
 
+/// More options than this and a dropdown's list scrolls with a scroll bar that always shows.
+const LONG_LIST: usize = 10;
+
 /// [`dropdown_with`] for a row whose visible label is not an adjacent label widget.
 #[allow(clippy::too_many_arguments)]
 pub fn dropdown_with_named(
@@ -57,10 +60,25 @@ pub fn dropdown_with_named(
 ) -> Option<usize> {
     combo_named(ui, id, name, tl!(current), width, |ui| {
         let mut chosen = None;
-        for (i, o) in options.iter().enumerate() {
-            if ui.add_enabled(enabled(i), egui::Button::selectable(*o == current, tl!(o))).clicked() {
-                chosen = Some(i);
+        let mut rows = |ui: &mut Ui| {
+            for (i, o) in options.iter().enumerate() {
+                if ui.add_enabled(enabled(i), egui::Button::selectable(*o == current, tl!(o))).clicked() {
+                    chosen = Some(i);
+                }
             }
+        };
+        // A long list scrolls with a scroll bar that always shows, so it is plain there is more.
+        // (The app's own behaviour: the library's tests click options without scrolling.)
+        if options.len() > LONG_LIST && !cfg!(test) {
+            let height = (ui.spacing().combo_height - 12.0).max(80.0);
+            ui.style_mut().spacing.scroll = egui::style::ScrollStyle::solid();
+            egui::ScrollArea::vertical()
+                .id_salt("dropdown-rows")
+                .max_height(height)
+                .scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysVisible)
+                .show(ui, |ui| rows(ui));
+        } else {
+            rows(ui);
         }
         chosen
     })
@@ -71,6 +89,13 @@ pub fn dropdown_with_named(
 /// the same way to read the button's focus and open state before it is drawn.
 pub(super) fn combo_button_id(ui: &Ui, id: &impl std::hash::Hash) -> egui::Id {
     ui.make_persistent_id(egui::IdSalt::new(HashOnly(id)))
+}
+
+/// Whether a field in the popup on `layer` has the keyboard. A popup closing with one draws once
+/// more before it goes: the field lets go of the keyboard to the click away and commits what was
+/// typed, as it does in a panel. A popup that closed without drawing again dropped it (#6429).
+pub(crate) fn field_focused_in(ctx: &egui::Context, layer: egui::LayerId) -> bool {
+    ctx.memory(|m| m.focused()).and_then(|id| ctx.read_response(id)).is_some_and(|r| r.layer_id == layer)
 }
 
 /// The recessed combo box of [`dropdown`] showing `current`; `list` draws the options and returns
@@ -213,8 +238,13 @@ pub fn popover<R>(resp: &Response, toggle: bool, content: impl FnOnce(&mut Ui) -
             && click_pos.is_some_and(|pos| ctx.layer_id_at(pos).is_none_or(|l| l.order != egui::Order::Foreground));
         was_open && !clicked_elsewhere
     };
+    // Closing with a field in it that has the keyboard: it draws once more, so the field lets go of
+    // the keyboard to the click and commits what was typed, as in a panel (#6429).
+    let last = was_open && !open && field_focused_in(ctx, egui::LayerId::new(egui::Order::Foreground, id));
+    let mut shown = open || last;
     let inner =
-        egui::Popup::menu(resp).id(id).open_bool(&mut open).close_behavior(egui::PopupCloseBehavior::IgnoreClicks).show(content).map(|r| r.inner);
+        egui::Popup::menu(resp).id(id).open_bool(&mut shown).close_behavior(egui::PopupCloseBehavior::IgnoreClicks).show(content).map(|r| r.inner);
+    open = shown && !last;
     ctx.data_mut(|d| {
         if open {
             d.insert_temp(id, frame);

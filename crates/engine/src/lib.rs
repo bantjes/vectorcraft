@@ -35,6 +35,7 @@ pub use cmd::{CommandInfo, CommandSpec, command_specs, find_command};
 pub use cmd::{EyedropperOptions, PathfinderOptions};
 pub use journal::Journal;
 pub use tooling::{UiRequest, ViewInfo};
+pub use vectorcraft_color as color;
 pub use vectorcraft_doc as doc;
 pub use vectorcraft_doc::cancel;
 pub use vectorcraft_pathops::{SIMPLIFY_LEVEL, simplify_level_tolerance};
@@ -245,6 +246,7 @@ mod prefs;
 mod sanity;
 mod session;
 
+pub use cmd::create::{NewTypeDefaults, new_type_defaults, set_new_type_defaults};
 #[cfg(test)]
 pub(crate) use command_sets::SELECTS_GIVEN_IDS;
 #[cfg(test)]

@@ -582,10 +582,17 @@ fn spin_generic(
 
 /// Spinner buttons follow the same modifier sizes as ↑/↓ in a focused number field:
 /// Shift ×10, Ctrl/Cmd ÷10, otherwise the caller's normal step.
+/// A plain or Ctrl/Cmd click goes to the next multiple of its size, as ↑/↓ do (14.4 pt up to 15,
+/// down to 14); a Shift click adds or takes ten steps.
 pub(super) fn spinner_step(value: f64, step: f64, min: f64, up: bool, modifiers: egui::Modifiers) -> f64 {
     let multiplier = STEPS.iter().find(|(m, _)| modifiers.matches_logically(*m)).map_or(1.0, |(_, factor)| *factor);
     let delta = step * multiplier;
-    (value + if up { delta } else { -delta }).max(min)
+    let next = if multiplier > 1.0 || !(delta > 0.0) {
+        value + if up { delta } else { -delta }
+    } else {
+        round_to(step_to_multiple(value, delta, if up { 1.0 } else { -1.0 }), 6)
+    };
+    next.max(min)
 }
 
 /// A number field that may be empty (Stroke dash/gap): `value` (points) shows in `unit` without

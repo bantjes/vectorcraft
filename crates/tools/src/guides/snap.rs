@@ -129,7 +129,7 @@ impl PointSnap {
             return (keep(Point::new(p.x.round(), p.y.round())), vec![]);
         }
         if cx.snap_to_grid {
-            return (keep(vectorcraft_geom::snap::snap_point_to_grid(p, cx.grid_step())), vec![]);
+            return (keep(vectorcraft_geom::snap::snap_point_to_grid_from(p, cx.grid_step(), cx.grid_origin())), vec![]);
         }
         match &self.targets {
             Some((t, tol)) => t.snap_from(p, from, cx.tol(*tol)),
@@ -161,7 +161,12 @@ impl PointSnap {
             let moved = Handle::ALL.map(|h| bx.to_doc() * (a * h.pos(bx.rect)));
             // Every point the handle moves is within half a step of a gridline, so a tolerance of
             // one step always finds one.
-            return (Targets::grid_lines(moved, step).snap_scale(bx, handle, a, proportional, from_center, step).0, vec![]);
+            return (
+                Targets::grid_lines(moved, step, if cx.snap_to_pixel { Point::ZERO } else { cx.grid_origin() })
+                    .snap_scale(bx, handle, a, proportional, from_center, step)
+                    .0,
+                vec![],
+            );
         }
         match &self.targets {
             Some((t, tol)) => t.snap_scale(bx, handle, a, proportional, from_center, cx.tol(*tol)),

@@ -248,6 +248,11 @@ impl ToolContext<'_> {
     pub fn grid_step(&self) -> f64 {
         self.doc.grid.spacing / self.doc.grid.subdivisions.max(1) as f64
     }
+    /// A point the gridlines go through: the ruler origin when the app has the grid follow it
+    /// ([`set_grid_follows_ruler_origin`]), else the page's origin.
+    pub fn grid_origin(&self) -> Point {
+        if grid_follows_ruler_origin() && self.ruler_origin.is_finite() { self.ruler_origin } else { Point::ZERO }
+    }
     /// The selection tolerance in document units ([`Self::selection_tolerance`]).
     pub fn pick_tol(&self) -> f64 {
         self.tol(self.selection_tolerance)
@@ -281,4 +286,17 @@ impl ToolContext<'_> {
     pub fn selection_hit_options(&self) -> vectorcraft_doc::hit::HitOptions {
         vectorcraft_doc::hit::HitOptions { clip_outlines: true, ..self.hit_options() }
     }
+}
+
+static GRID_FOLLOWS_RULER_ORIGIN: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Have the grid, and Snap to Grid, start from the ruler origin instead of the page's origin (an
+/// app's own choice; off by default).
+pub fn set_grid_follows_ruler_origin(on: bool) {
+    GRID_FOLLOWS_RULER_ORIGIN.store(on, std::sync::atomic::Ordering::Relaxed);
+}
+
+/// Does the grid start from the ruler origin ([`set_grid_follows_ruler_origin`])?
+pub fn grid_follows_ruler_origin() -> bool {
+    GRID_FOLLOWS_RULER_ORIGIN.load(std::sync::atomic::Ordering::Relaxed)
 }

@@ -1258,7 +1258,7 @@ fn floating_size(panel: &str) -> egui::Vec2 {
         // Room for a tool's name beside its two buttons, and a good part of the list.
         crate::closet::ID => egui::vec2(440.0, 560.0),
         // A good part of a font's glyphs at once.
-        "glyphs" => egui::vec2(320.0, 620.0),
+        "glyphs" => egui::vec2(360.0, 820.0),
         _ => egui::vec2(260.0, 360.0),
     }
 }

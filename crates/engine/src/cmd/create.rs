@@ -811,11 +811,73 @@ pub(crate) fn new_area_fit(s: &Session, p: &Value, c: &str) -> Result<vectorcraf
     Ok(super::typecmd::fit_param(p, default, c)?.unwrap_or(default))
 }
 
+/// The font, style, size and leading new type starts with when an app asks for its own
+/// ([`set_new_type_defaults`]); none (the library default): [`CharStyle::default`]'s.
+#[derive(Clone, Debug, PartialEq)]
+pub struct NewTypeDefaults {
+    pub family: String,
+    pub style: String,
+    pub size: f64,
+    /// None: Auto leading.
+    pub leading: Option<f64>,
+}
+
+static NEW_TYPE: std::sync::Mutex<Option<NewTypeDefaults>> = std::sync::Mutex::new(None);
+
+/// Start new type with `d` (an app's own default; none: the library default). Once set, the font,
+/// style, size and leading last applied to type become the new defaults ([`note_type_change`]).
+pub fn set_new_type_defaults(d: Option<NewTypeDefaults>) {
+    if let Ok(mut g) = NEW_TYPE.lock() {
+        *g = d;
+    }
+}
+
+/// The defaults new type starts with, when an app set them.
+pub fn new_type_defaults() -> Option<NewTypeDefaults> {
+    NEW_TYPE.lock().ok().and_then(|g| g.clone())
+}
+
+/// A type command `id` that ran with `p`: the font, style, size or leading it applied become new
+/// type's (only once an app set defaults). A font without a style starts on the family's Regular.
+pub(crate) fn note_type_change(id: &str, p: &Value) {
+    if !(id.starts_with("text.") || id.starts_with("type.")) {
+        return;
+    }
+    let Ok(mut g) = NEW_TYPE.lock() else { return };
+    let Some(n) = g.as_mut() else { return };
+    if let Some(f) = str_param(p, "font") {
+        n.family = f.to_string();
+        n.style = str_param(p, "style").unwrap_or("Regular").to_string();
+    } else if let Some(st) = str_param(p, "style") {
+        n.style = st.to_string();
+    }
+    if let Some(sz) = p.get("size").and_then(Value::as_f64).filter(|v| v.is_finite() && *v > 0.0) {
+        n.size = sz.clamp(0.1, 1296.0);
+    }
+    match p.get("leading") {
+        Some(Value::String(a)) if a.eq_ignore_ascii_case("auto") => n.leading = None,
+        Some(v) => {
+            if let Some(l) = v.as_f64().filter(|v| v.is_finite() && *v > 0.0) {
+                n.leading = Some(l.clamp(0.1, 5000.0));
+            }
+        }
+        None => {}
+    }
+}
+
 /// The character style new type gets: `size`, `font`, `style` and `color` from `p` (an RGB
 /// `color` in a CMYK document as [`super::paint::new_color`] stores it), else the defaults,
 /// filled with the current fill unless that is None or white (black then).
 pub(crate) fn new_type_style(s: &Session, p: &Value) -> CharStyle {
     let mut style = CharStyle::default();
+    if let Some(n) = new_type_defaults() {
+        style.font_family = n.family;
+        style.font_style = n.style;
+        style.size = n.size;
+        style.leading = n.leading;
+        // A remembered style the family lacks: its closest.
+        super::textedit::fit_font_style(&mut style);
+    }
     if let Some(sz) = p.get("size").and_then(Value::as_f64) {
         style.size = sz.clamp(0.1, 1296.0);
     }

@@ -100,13 +100,14 @@ pub fn open_tool_dialog(app: &mut VectorcraftApp, kind: &str, p: Value) {
             return;
         }
         "rotate" | "reflect" | "scale" | "shear" | "artboardOptions" => {
-            let mut base = match kind {
+            let base = match kind {
                 "rotate" => json!({"angle": app.ui.rotate_angle.filter(|a| a.is_finite()).unwrap_or(90.0)}),
                 "reflect" => json!({"axis": "vertical", "angle": 90}),
                 "scale" => json!({"sx": 100, "sy": 100, "uniform": true}),
                 "shear" => json!({"angle": 0, "axis": "horizontal"}),
                 _ => json!({}),
             };
+            let mut base = super::transform::last_fields(app, kind, base);
             if let (Some(b), Some(o)) = (base.as_object_mut(), p.as_object()) {
                 for (k, v) in o {
                     b.insert(k.clone(), v.clone());

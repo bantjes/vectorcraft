@@ -14,6 +14,11 @@ pub fn snap_point_to_grid(p: Point, spacing: f64) -> Point {
     Point::new(snap_to_grid(p.x, spacing, 0.0), snap_to_grid(p.y, spacing, 0.0))
 }
 
+/// [`snap_point_to_grid`] for a grid whose lines go through `origin`.
+pub fn snap_point_to_grid_from(p: Point, spacing: f64, origin: Point) -> Point {
+    Point::new(snap_to_grid(p.x, spacing, origin.x), snap_to_grid(p.y, spacing, origin.y))
+}
+
 /// A candidate alignment line for smart guides.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Axis {

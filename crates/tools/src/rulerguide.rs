@@ -138,7 +138,8 @@ impl GuideSnap {
             return v.round();
         }
         if cx.snap_to_grid {
-            return vectorcraft_geom::snap::snap_to_grid(v, cx.grid_step(), 0.0);
+            let o = cx.grid_origin();
+            return vectorcraft_geom::snap::snap_to_grid(v, cx.grid_step(), if vertical { o.x } else { o.y });
         }
         let Some((t, tol)) = &self.targets else { return v };
         let (at, snapped) = t.snap_guide(vertical, v, cx.tol(*tol));

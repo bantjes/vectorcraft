@@ -203,7 +203,7 @@ impl MoveSnap {
         if cx.snap_to_grid
             && let Some(b) = self.bounds
         {
-            d += grid_pull(b + d, cx.grid_step());
+            d += grid_pull(b + d, cx.grid_step(), cx.grid_origin());
         }
         if let Some(t) = points {
             let (q, ov) = t.snap_point(start + d, cx.tol(cx.snap_tolerance));
@@ -268,7 +268,7 @@ impl MoveSnap {
         if cx.snap_to_grid
             && let Some(b) = self.bounds
         {
-            d += u * along(grid_pull(b + d, cx.grid_step()));
+            d += u * along(grid_pull(b + d, cx.grid_step(), cx.grid_origin()));
         }
         if let Some(t) = points {
             let (q, ov) = t.snap_point_along(start + d, u, cx.tol(cx.snap_tolerance));
@@ -306,11 +306,11 @@ impl MoveSnap {
 
 /// The shift that lands `r` on the grid (a gridline every `step`), on each axis by whichever of its
 /// two edges is nearest a gridline, however far that is. The center does not snap (#1816).
-fn grid_pull(r: Rect, step: f64) -> Vec2 {
-    let pull = |vs: [f64; 2]| {
-        vs.iter().map(|v| vectorcraft_geom::snap::snap_to_grid(*v, step, 0.0) - v).min_by(|a, b| a.abs().total_cmp(&b.abs())).unwrap_or(0.0)
+fn grid_pull(r: Rect, step: f64, origin: Point) -> Vec2 {
+    let pull = |vs: [f64; 2], o: f64| {
+        vs.iter().map(|v| vectorcraft_geom::snap::snap_to_grid(*v, step, o) - v).min_by(|a, b| a.abs().total_cmp(&b.abs())).unwrap_or(0.0)
     };
-    Vec2::new(pull([r.x0, r.x1]), pull([r.y0, r.y1]))
+    Vec2::new(pull([r.x0, r.x1], origin.x), pull([r.y0, r.y1], origin.y))
 }
 
 pub fn matrix_json(a: Affine) -> Value {

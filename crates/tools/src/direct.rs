@@ -11,8 +11,8 @@
 //! (the selected ones when anchors are selected; Alt-click cycles their kind, double-click opens
 //! the Corners dialog).
 //! Group Selection: click selects the leaf; each further click on it adds the next enclosing group;
-//! its marquee works as Direct Selection's, and E pressed during the drag makes it select only the
-//! objects entirely inside it (members of groups too), whole.
+//! its marquee selects every object it touches (members of groups too), whole, and E pressed during
+//! the drag makes it select only the objects entirely inside it, whole.
 //! In isolation mode both pick only the isolated object and what is inside it: anchors, segments,
 //! paths and groups outside it stay put.
 //! Both move objects selected as a whole as the Selection tool does, snapping alike.
@@ -877,21 +877,39 @@ impl Tool for DirectSelectionTool {
                 if r.width() < cx.tol(3.0) && r.height() < cx.tol(3.0) {
                     return if toggle { vec![] } else { vec![Action::Exec("select.none".into(), json!({}))] };
                 }
-                // With Group Selection's enclosed marquee, the tool selects the objects inside it
-                // (members of groups too), each whole, as a click selects one.
-                if enclosed {
+                // Group Selection's marquee selects every object it touches (members of groups
+                // too), each whole, as a click selects one; with E pressed during the drag
+                // (enclosed), only the objects entirely inside it (#8047).
+                if enclosed || self.group {
                     let mut touched = vectorcraft_doc::hit::marquee(cx.doc, r, cx.isolation, true);
                     let editable = cx.doc.editable();
                     touched.retain(|id| editable(*id));
-                    let ids: Vec<Value> = crate::select::inside(cx, r, touched).into_iter().map(|id| json!(id.0)).collect();
+                    let picked = if enclosed { crate::select::inside(cx, r, touched) } else { touched };
+                    let ids: Vec<Value> = picked.into_iter().map(|id| json!(id.0)).collect();
                     let art = Action::Exec(if toggle { "select.toggle" } else { "select.set" }.into(), json!({ "ids": ids }));
-                    return std::iter::once(art).chain(crate::rulerguide::marquee_select(cx, r, true)).collect();
+                    return std::iter::once(art).chain(crate::rulerguide::marquee_select(cx, r, enclosed)).collect();
                 }
                 // Anchors inside the rect, on editable paths inside isolation mode.
                 let mut sel: Vec<(NodeId, Vec<AnchorRef>)> = vec![];
                 walk_pickable(cx.doc, cx.isolation, |n| {
                     if let NodeKind::Path { path, .. } = &n.kind {
-                        let v: Vec<AnchorRef> = path.anchors().filter(|(_, _, a)| r.contains(a.p)).map(|(s, i, _)| (s, i)).collect();
+                        let mut v: Vec<AnchorRef> = path.anchors().filter(|(_, _, a)| r.contains(a.p)).map(|(s, i, _)| (s, i)).collect();
+                        // A segment the marquee crosses between its anchors (neither end inside)
+                        // brings the anchors at both its ends.
+                        for (si, sp) in path.subpaths.iter().enumerate() {
+                            let n = sp.anchors.len().max(1);
+                            for seg in 0..sp.segment_count() {
+                                let ends = [seg % n, (seg + 1) % n];
+                                let inside = ends.iter().any(|a| sp.anchors.get(*a).is_some_and(|a| r.contains(a.p)));
+                                if !inside && segment_crosses(&sp.segment(seg), r) {
+                                    for a in ends {
+                                        if !v.contains(&(si, a)) {
+                                            v.push((si, a));
+                                        }
+                                    }
+                                }
+                            }
+                        }
                         if !v.is_empty() {
                             sel.push((n.id, v));
                         }
@@ -1073,6 +1091,49 @@ impl DirectSelectionTool {
         out.push(Overlay::Anchor { p: a.p, color, filled: true, size: 5.0 });
         out
     }
+}
+
+/// Does cubic `c` pass through rect `r` (edges included)? Measured on a polyline of it, fine enough
+/// for a marquee.
+fn segment_crosses(c: &vectorcraft_geom::CubicBez, r: Rect) -> bool {
+    use vectorcraft_geom::ParamCurve;
+    const STEPS: usize = 48;
+    let mut prev = c.eval(0.0);
+    if r.contains(prev) {
+        return true;
+    }
+    for i in 1..=STEPS {
+        let next = c.eval(i as f64 / STEPS as f64);
+        if line_meets_rect(prev, next, r) {
+            return true;
+        }
+        prev = next;
+    }
+    false
+}
+
+/// Does the line from `a` to `b` meet rect `r` (Liang–Barsky clipping)?
+fn line_meets_rect(a: Point, b: Point, r: Rect) -> bool {
+    let (dx, dy) = (b.x - a.x, b.y - a.y);
+    let (mut t0, mut t1) = (0.0f64, 1.0f64);
+    for (p, q) in [(-dx, a.x - r.x0), (dx, r.x1 - a.x), (-dy, a.y - r.y0), (dy, r.y1 - a.y)] {
+        if p == 0.0 {
+            if q < 0.0 {
+                return false;
+            }
+        } else {
+            let t = q / p;
+            if p < 0.0 {
+                t0 = t0.max(t);
+            } else {
+                t1 = t1.min(t);
+            }
+            if t0 > t1 {
+                return false;
+            }
+        }
+    }
+    true
 }
 
 #[cfg(test)]

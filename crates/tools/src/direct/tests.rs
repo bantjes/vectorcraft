@@ -396,6 +396,55 @@ fn marquee_selects_anchors() {
 }
 
 #[test]
+fn a_marquee_across_a_segment_selects_the_anchors_at_its_ends() {
+    let (d, id) = doc_with_rect();
+    let s = Selection::default();
+    let p = paint();
+    let cx = cx(&d, &s, &p);
+    let anchors: Vec<_> = match &d.node(id).unwrap().kind {
+        NodeKind::Path { path, .. } => path.subpaths[0].anchors.iter().map(|a| a.p).collect(),
+        _ => panic!("a path"),
+    };
+    // A small marquee dragged from outside the shape across the middle of its first segment,
+    // touching neither of its anchors.
+    let (a, b) = (anchors[0], anchors[1]);
+    let m = Point::new((a.x + b.x) / 2.0, (a.y + b.y) / 2.0);
+    let n = anchors.len() as f64;
+    let c = Point::new(anchors.iter().map(|p| p.x).sum::<f64>() / n, anchors.iter().map(|p| p.y).sum::<f64>() / n);
+    let out_dir = (m - c).normalize();
+    let side = Vec2::new(-out_dir.y, out_dir.x);
+    let (from, to) = (m + out_dir * 15.0 + side * 3.0, m - out_dir * 5.0 - side * 3.0);
+    let mut t = DirectSelectionTool::new(false);
+    t.pointer(&cx, &PointerEvent::new(PointerKind::Down, from.x, from.y));
+    t.pointer(&cx, &PointerEvent::new(PointerKind::Drag, to.x, to.y));
+    let out = t.pointer(&cx, &PointerEvent::new(PointerKind::Up, to.x, to.y));
+    assert_eq!(out, vec![Action::Exec("select.anchorsMany".into(), json!({"items": [{"id": id.0, "anchors": [[0, 0], [0, 1]]}], "mode": "set"}))]);
+}
+
+/// A Group Selection marquee across part of a grouped path selects that path, whole, not its
+/// anchors (#8047).
+#[test]
+fn a_group_selection_marquee_selects_the_grouped_paths_it_touches_whole() {
+    use vectorcraft_doc::{Appearance, Node};
+    let (mut d, _) = doc_with_rect();
+    let l = d.layers[0].id;
+    let rect = |id, r| Node::path(id, vectorcraft_geom::shapes::rectangle(r), Appearance::default_art());
+    let (g, a, b) = (d.alloc_id(), d.alloc_id(), d.alloc_id());
+    d.insert(Some(l), 1, Node::group(g, vec![])).unwrap();
+    d.insert(Some(g), 0, rect(a, Rect::new(400.0, 400.0, 500.0, 500.0))).unwrap();
+    d.insert(Some(g), 1, rect(b, Rect::new(600.0, 400.0, 700.0, 500.0))).unwrap();
+    let s = Selection::default();
+    let p = paint();
+    let cx = cx(&d, &s, &p);
+    // From empty space above, across the middle of `a`'s top edge only.
+    let mut t = DirectSelectionTool::new(true);
+    t.pointer(&cx, &PointerEvent::new(PointerKind::Down, 440.0, 380.0));
+    t.pointer(&cx, &PointerEvent::new(PointerKind::Drag, 460.0, 410.0));
+    let out = t.pointer(&cx, &PointerEvent::new(PointerKind::Up, 460.0, 410.0));
+    assert_eq!(out, vec![Action::Exec("select.set".into(), json!({"ids": [a.0]}))]);
+}
+
+#[test]
 fn marquee_selects_ruler_guides() {
     let (mut d, id) = doc_with_rect();
     d.guides.push(vectorcraft_doc::Guide::new(false, 80.0));
@@ -572,12 +621,18 @@ fn marquee_selects_the_anchors_of_intertwine_members() {
         // Around the first member's top-right corner.
         t.pointer(&cx, &PointerEvent::new(PointerKind::Down, 150.0, 50.0));
         let actions = t.pointer(&cx, &PointerEvent::new(PointerKind::Up, 250.0, 150.0));
-        let items = json!([{"id": a.0, "anchors": [[0, 1]]}]);
-        assert_eq!(actions, vec![Action::Exec("select.anchorsMany".into(), json!({"items": items, "mode": "set"}))], "group: {group}");
+        // Direct Selection picks the anchor; Group Selection the member, whole (#8047).
+        let want = if group {
+            Action::Exec("select.set".into(), json!({"ids": [a.0]}))
+        } else {
+            Action::Exec("select.anchorsMany".into(), json!({"items": [{"id": a.0, "anchors": [[0, 1]]}], "mode": "set"}))
+        };
+        assert_eq!(actions, vec![want], "group: {group}");
     }
 }
 
-/// Shift-drag a marquee: the anchors inside toggle (#483), with Group Selection too.
+/// Shift-drag a marquee: the anchors inside toggle (#483); with Group Selection, the objects it
+/// touches toggle, whole (#8047).
 #[test]
 fn shift_marquee_toggles_anchors() {
     let (d, id) = doc_with_rect();
@@ -590,7 +645,12 @@ fn shift_marquee_toggles_anchors() {
         t.pointer(&cx, &PointerEvent::new(PointerKind::Down, 150.0, 50.0).with_mods(shift));
         t.pointer(&cx, &PointerEvent::new(PointerKind::Drag, 250.0, 150.0).with_mods(shift));
         let a = t.pointer(&cx, &PointerEvent::new(PointerKind::Up, 250.0, 150.0).with_mods(shift));
-        assert_eq!(a, vec![Action::Exec("select.anchorsMany".into(), json!({"items": [{"id": id.0, "anchors": [[0, 1]]}], "mode": "toggle"}))]);
+        let want = if group {
+            Action::Exec("select.toggle".into(), json!({"ids": [id.0]}))
+        } else {
+            Action::Exec("select.anchorsMany".into(), json!({"items": [{"id": id.0, "anchors": [[0, 1]]}], "mode": "toggle"}))
+        };
+        assert_eq!(a, vec![want], "group: {group}");
     }
 }
 

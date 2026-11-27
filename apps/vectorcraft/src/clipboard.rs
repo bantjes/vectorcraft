@@ -315,6 +315,9 @@ mod portable {
     enum Ours {
         Text(String),
         Image(usize, usize),
+        /// Written straight to the macOS pasteboard: its change count then.
+        #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+        Pasteboard(isize),
     }
 
     #[derive(Default)]
@@ -335,6 +338,13 @@ mod portable {
 
     impl SystemClipboard for Clipboard {
         fn write(&mut self, flavours: &[Flavour]) -> Result<(), String> {
+            // macOS: art goes on the pasteboard as PDF, SVG and PNG together, so page-layout apps
+            // paste it as art, not as its SVG code.
+            #[cfg(target_os = "macos")]
+            if let Some(count) = super::mac::write_art(flavours)? {
+                self.ours = Some(Ours::Pasteboard(count));
+                return Ok(());
+            }
             let text = text_of(flavours);
             let image = match &text {
                 Some(_) => None,
@@ -365,6 +375,10 @@ mod portable {
             match &self.ours {
                 Some(Ours::Text(t)) => cb.get_text().is_ok_and(|now| now == *t),
                 Some(Ours::Image(w, h)) => cb.get_image().is_ok_and(|now| (now.width, now.height) == (*w, *h)),
+                #[cfg(target_os = "macos")]
+                Some(Ours::Pasteboard(count)) => super::mac::change_count() == *count,
+                #[cfg(not(target_os = "macos"))]
+                Some(Ours::Pasteboard(_)) => false,
                 None => false,
             }
         }
@@ -422,6 +436,46 @@ mod mac {
             let types: Vec<&NSString> = types.iter().map(|t| &**t).collect();
             !types.is_empty() && NSPasteboard::generalPasteboard().availableTypeFromArray(&NSArray::from_slice(&types)).is_some()
         })
+    }
+
+    /// The pasteboard's change count (it goes up with every write, ours or another app's).
+    pub fn change_count() -> isize {
+        NSPasteboard::generalPasteboard().changeCount()
+    }
+
+    /// Put copied art on the pasteboard: its PDF, SVG and PNG, and its text only when that is the
+    /// copied type's text (not SVG code). → the change count after, or `None` when `flavours` hold
+    /// no PDF, SVG or PNG (text alone goes the usual way).
+    pub fn write_art(flavours: &[Flavour]) -> Result<Option<isize>, String> {
+        use objc2_foundation::NSData;
+        let art = |m: &str| flavours.iter().find(|f| f.mime == m);
+        if art(PDF).is_none() && art(SVG).is_none() && art(PNG).is_none() {
+            return Ok(None);
+        }
+        autoreleasepool(|_| {
+            let pasteboard = NSPasteboard::generalPasteboard();
+            pasteboard.clearContents();
+            let mut wrote = false;
+            // Best first: PDF (both of its names), then SVG and PNG.
+            let types: [(&str, &str); 4] =
+                [(PDF, "com.adobe.pdf"), (PDF, "Apple PDF pasteboard type"), (SVG, "public.svg-image"), (PNG, "public.png")]; // brand-ok: the system's type identifiers
+            for (mime, ty) in types {
+                if let Some(f) = art(mime) {
+                    let data = NSData::with_bytes(&f.data);
+                    wrote |= pasteboard.setData_forType(Some(&data), &NSString::from_str(ty));
+                }
+            }
+            if let Some(t) = text_of(flavours).filter(|t| !looks_like_markup(t)) {
+                wrote |= pasteboard.setString_forType(&NSString::from_str(&t), &NSString::from_str("public.utf8-plain-text"));
+            }
+            if wrote { Ok(Some(pasteboard.changeCount())) } else { Err("the pasteboard took none of the formats".into()) }
+        })
+    }
+
+    /// Is `t` SVG or XML code rather than plain text?
+    fn looks_like_markup(t: &str) -> bool {
+        let t = t.trim_start();
+        t.starts_with("<svg") || t.starts_with("<?xml")
     }
 
     /// The pasteboard's data for `mime`, the first of its types held ([`pasteboard_types`]).
