@@ -542,6 +542,19 @@ impl Prefs {
     }
 }
 
+static GRID_PER_DOCUMENT: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Give each document its own grid: changing Preferences › Guides & Grid › Grid changes the active
+/// document's grid and the one new documents start with, not every open document's (an app's own
+/// choice; off by default).
+pub fn set_grid_per_document(on: bool) {
+    GRID_PER_DOCUMENT.store(on, std::sync::atomic::Ordering::Relaxed);
+}
+
+pub fn grid_per_document() -> bool {
+    GRID_PER_DOCUMENT.load(std::sync::atomic::Ordering::Relaxed)
+}
+
 impl Session {
     /// Replace the preferences and push the ones with engine-side consumers into open documents
     /// and the renderer (grid, history depth, render threads).
@@ -552,6 +565,12 @@ impl Session {
             log::warn!("{e}");
         }
         let grid_changed = p.gridline_every != self.prefs.gridline_every || p.grid_subdivisions != self.prefs.grid_subdivisions;
+        // With a grid per document, what counts is whether it differs from the active document's.
+        let grid_changed = if grid_per_document() {
+            self.active().is_some_and(|d| d.doc.grid.spacing != p.gridline_every || d.doc.grid.subdivisions != p.grid_subdivisions)
+        } else {
+            grid_changed
+        };
         let history_changed = p.history_states != self.prefs.history_states;
         let tile_edge_changed = p.pattern_tile_edge_color != self.prefs.pattern_tile_edge_color;
         let fonts_folder_changed = p.fonts_folder != self.prefs.fonts_folder;
@@ -585,6 +604,8 @@ impl Session {
             vectorcraft_text::set_hyphenation_exceptions(&self.prefs.hyphenation_exceptions);
         }
         vectorcraft_render::set_default_threads(u16::try_from(self.prefs.render_threads).ok());
+        let active_uid = self.active().map(|d| d.uid);
+        let per_document = grid_per_document();
         for st in &mut self.docs {
             if history_changed {
                 st.history.limit = self.prefs.history_states as usize;
@@ -594,7 +615,8 @@ impl Session {
             if tile_edge_changed && st.doc.pattern_edit.is_some() {
                 st.revision += 1;
             }
-            if grid_changed {
+            // With a grid of its own per document, only the document being worked in takes it.
+            if grid_changed && (!per_document || Some(st.uid) == active_uid) {
                 let d = std::sync::Arc::make_mut(&mut st.doc);
                 d.grid = self.prefs.grid();
                 st.revision += 1;

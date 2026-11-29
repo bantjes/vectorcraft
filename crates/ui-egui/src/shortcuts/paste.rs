@@ -41,6 +41,9 @@ pub(crate) struct PasteChord {
     pressed: Vec<Key>,
     /// A Paste event came since the last paste key was released.
     pasted: bool,
+    /// Paste keys whose release the macOS menu bar reported for a key equivalent (no physical
+    /// key): the window's own release of that key, if AppKit sends one, is the same paste.
+    menu_released: Vec<Key>,
 }
 
 impl PasteChord {
@@ -54,13 +57,29 @@ impl PasteChord {
                 // A release that comes while the window is away is never seen.
                 egui::Event::WindowFocused(false) => *self = Self::default(),
                 egui::Event::Key { key, pressed: true, .. } if PASTE_KEYS.contains(key) && !self.pressed.contains(key) => self.pressed.push(*key),
-                egui::Event::Key { key, pressed: false, modifiers, .. } if PASTE_KEYS.contains(key) => {
+                egui::Event::Key { key, pressed: false, modifiers, physical_key, .. } if PASTE_KEYS.contains(key) => {
+                    // The window's release of a key the menu bar already reported.
+                    if physical_key.is_some()
+                        && let Some(i) = self.menu_released.iter().position(|k| k == key)
+                    {
+                        self.menu_released.swap_remove(i);
+                        continue;
+                    }
                     match self.pressed.iter().position(|k| k == key) {
                         Some(i) => {
                             self.pressed.swap_remove(i);
                         }
-                        // Unless a Paste event came (the guard takes it either way).
-                        None if !std::mem::take(&mut self.pasted) => fire = Some(*modifiers),
+                        // Unless a Paste event came (taken either way).
+                        None if !std::mem::take(&mut self.pasted) => {
+                            fire = Some(*modifiers);
+                            // A Cmd+V the macOS menu bar took as a key equivalent with no text on
+                            // the clipboard: AppKit sends the window no release for a Command
+                            // chord, so the menu reports one (`native_menu::key_events`).
+                            if physical_key.is_none() {
+                                self.menu_released.retain(|k| k != key);
+                                self.menu_released.push(*key);
+                            }
+                        }
                         None => {}
                     }
                 }

@@ -149,6 +149,10 @@ fn main() -> std::process::ExitCode {
     vectorcraft_engine::open_documents_with_layers_closed(true);
     // The grid, and Snap to Grid, start from the ruler origin wherever it is dragged.
     vectorcraft_engine::tools::set_grid_follows_ruler_origin(true);
+    // New documents start in RGB on a white background, whichever preset they come from.
+    vectorcraft_engine::cmd::newdoc::rgb_white_new_documents_on(true);
+    // Each document keeps its own grid: Preferences change only the active one (and new ones).
+    vectorcraft_engine::cmd::prefscmds::set_grid_per_document(true);
     // Copy puts a PDF of the art on the clipboard too, which page-layout apps paste as art.
     vectorcraft_ui_egui::sysclip::always_copy_pdf(true);
     // Font menus without the script/kind filters and without the Noto fonts for other scripts.

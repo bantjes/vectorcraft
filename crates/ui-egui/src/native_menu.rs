@@ -269,7 +269,15 @@ pub fn key_events(sc: KeyboardShortcut, paste_text: impl FnOnce() -> Option<Stri
         match sc.logical_key {
             Key::X => return vec![egui::Event::Cut, key(false)],
             Key::C => return vec![egui::Event::Copy, key(false)],
-            Key::V => return paste_text().map(|t| t.replace("\r\n", "\n")).filter(|t| !t.is_empty()).map(egui::Event::Paste).into_iter().collect(),
+            // Without text (art, a picture or a PDF): the release alone, which is how a paste of
+            // them is told apart. AppKit sends the window no key-up for a Command chord, so a
+            // paste whose key the menu bar took would otherwise do nothing.
+            Key::V => {
+                return match paste_text().map(|t| t.replace("\r\n", "\n")).filter(|t| !t.is_empty()) {
+                    Some(t) => vec![egui::Event::Paste(t)],
+                    None => vec![key(false)],
+                };
+            }
             _ => {}
         }
     }
@@ -458,7 +466,11 @@ fn take_submenu(bar: &mut MenuBar, command: &str) -> Option<Node> {
 
 /// VectorCraft's menus as a Mac menu bar, as they show now.
 pub fn layout(app: &VectorcraftApp) -> Layout {
-    let mut layout = mac_layout(app, &from_tree(app, &crate::closet::prune_tree(&app.ui, menus::menu_tree_named(app.session.prefs.font_names_in_english))), crate::i18n::current());
+    let mut layout = mac_layout(
+        app,
+        &from_tree(app, &crate::closet::prune_tree(&app.ui, menus::menu_tree_named(app.session.prefs.font_names_in_english))),
+        crate::i18n::current(),
+    );
     if app.file_dialog_open() {
         for menu in &mut layout.bar.menus {
             inert(&mut menu.children);

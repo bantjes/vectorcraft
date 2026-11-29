@@ -90,6 +90,8 @@ fn own_rows(kind: &str) -> &'static [&'static str] {
         "artboardOptions" => &["color", super::artboard_options::PIXEL_ASPECT],
         // The grids' Reference Point is their 9-point locator.
         "rectangularGrid" | "polarGrid" => &["reference"],
+        // Scale's Horizontal and Vertical, with their link (`transform::scale_rows`).
+        "scale" => &["sx", "sy"],
         _ => &[],
     }
 }
@@ -103,6 +105,9 @@ fn order(kind: &str) -> &'static [&'static str] {
         "rectangularGrid" => &["width", "height", "rows", "rowSkew", "columns", "columnSkew"],
         "polarGrid" => &["width", "height", "concentric", "concentricSkew", "radial", "radialSkew"],
         "spiral" => &["radius", "decay", "segments"],
+        // Width before Height (by name, Height came first).
+        "rectangle" | "ellipse" | "triangle" => &["width", "height"],
+        "roundedRectangle" => &["width", "height", "radius"],
         "artboardOptions" => &["name", "width", "height"],
         "lineSegment" => &["length", "angle"],
         _ => &[],

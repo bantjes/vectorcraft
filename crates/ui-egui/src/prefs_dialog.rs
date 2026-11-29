@@ -26,6 +26,11 @@ pub fn open(app: &mut VectorcraftApp, category: Option<&str>) {
     // Units ▸ General shows (and OK sets) the open document's units.
     if let Some(st) = app.session.active() {
         fields.insert("unitsGeneral".into(), json!(st.doc.units.key()));
+        // With a grid per document, Guides & Grid › Grid shows (and OK sets) the open document's.
+        if vectorcraft_engine::cmd::prefscmds::grid_per_document() {
+            fields.insert("gridlineEvery".into(), json!(st.doc.grid.spacing));
+            fields.insert("gridSubdivisions".into(), json!(st.doc.grid.subdivisions));
+        }
     }
     let cat = category.and_then(|c| PREF_CATEGORIES.iter().find(|x| x.eq_ignore_ascii_case(c))).copied().unwrap_or(PREF_CATEGORIES[0]);
     fields.insert("__category".into(), json!(cat));

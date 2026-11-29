@@ -39,13 +39,16 @@ fn body(app: &mut VectorcraftApp, ui: &mut egui::Ui, d: &mut Dialog) -> bool {
     if d.kind == "move" {
         link_distance_and_angle(d);
     }
-    form::grid(ui, d, app.session.general_unit());
+    if d.kind == "scale" {
+        form::grid_then(ui, d, app.session.general_unit(), scale_rows);
+    } else {
+        form::grid(ui, d, app.session.general_unit());
+    }
     if d.kind == "move" {
         link_distance_and_angle(d);
     }
     ui.add_space(6.0);
     if d.kind == "scale" {
-        form::check(ui, d, "uniform", tl!("Uniform"));
         scale_options(app, ui, d);
     }
     object_options(app, ui, d);
@@ -56,6 +59,49 @@ fn body(app: &mut VectorcraftApp, ui: &mut egui::Ui, d: &mut Dialog) -> bool {
     }
     form::preview(app, ui, d, title(&d.kind), cmd, params);
     false
+}
+
+/// Scale's Horizontal and Vertical (`sx`, `sy`, in percent), with a link button to their right,
+/// between them, in place of a Uniform checkbox (`uniform`): while linked, a number typed in either
+/// box goes in both. Linking them makes Vertical what Horizontal says.
+fn scale_rows(ui: &mut egui::Ui, d: &mut Dialog) {
+    let linked = d.bool("uniform");
+    let row = |ui: &mut egui::Ui, d: &mut Dialog, key: &str, other: &str, label: &str| -> egui::Rect {
+        let label = form::row_label(ui, label);
+        let mut field = egui::Rect::NOTHING;
+        ui.label_inputs_by(label.id, |ui| {
+            ui.horizontal(|ui| {
+                if let Some(v) = crate::widgets::plain_field(ui, ("dlg-num", key), d.f64(key, 100.0), "%", 3, form::FIELD_W) {
+                    d.fields.insert(key.into(), json!(v));
+                    if linked {
+                        d.fields.insert(other.into(), json!(v));
+                    }
+                }
+                field = ui.min_rect();
+            });
+        });
+        ui.end_row();
+        field
+    };
+    let top = row(ui, d, "sx", "sy", tl!("Horizontal:"));
+    let bottom = row(ui, d, "sy", "sx", tl!("Vertical:"));
+    // The link: right of the boxes, halfway between them.
+    let size = 22.0;
+    let at = egui::Rect::from_center_size(
+        egui::pos2(top.right().max(bottom.right()) + 6.0 + size / 2.0, (top.center().y + bottom.center().y) / 2.0),
+        egui::vec2(size, size),
+    );
+    if at.is_finite() {
+        let tip = if linked { tl!("Unlink Horizontal and Vertical") } else { tl!("Link Horizontal and Vertical") };
+        let icon = if linked { "link" } else { "link-2-off" };
+        let clicked = ui.put(at, |ui: &mut egui::Ui| crate::widgets::icon_button(ui, icon, tip, linked, size)).clicked();
+        if clicked {
+            d.fields.insert("uniform".into(), json!(!linked));
+            if !linked {
+                d.fields.insert("sy".into(), json!(d.f64("sx", 100.0)));
+            }
+        }
+    }
 }
 
 /// Move's Distance and Angle (fields `distance`, `angle`) and Horizontal and Vertical (`dx`, `dy`)

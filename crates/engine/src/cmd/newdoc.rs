@@ -551,15 +551,30 @@ pub fn category_names() -> impl Iterator<Item = &'static str> {
 /// (Preferences ▸ Units ▸ General).
 fn builtin(c: &Category, general: Unit) -> impl Iterator<Item = DocSettings> + '_ {
     let (_, color_mode, ppi, presets) = *c;
+    let rgb_white = rgb_white_new_documents();
     presets.iter().map(move |&(name, w, h, units)| DocSettings {
         name: name.into(),
         width: units.to_pt(w),
         height: units.to_pt(h),
         units: if units == Unit::Pixels { units } else { general },
-        color_mode,
+        color_mode: if rgb_white { ColorMode::Rgb } else { color_mode },
+        background: if rgb_white { Background::White } else { Background::Transparent },
         raster_effects_ppi: ppi,
         ..DocSettings::default()
     })
+}
+
+static RGB_WHITE_NEW_DOCUMENTS: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Start every built-in New Document preset, and New Document's own default, in RGB on a white
+/// background (an app's own choice; off by default, when Print starts in CMYK and all on
+/// transparent).
+pub fn rgb_white_new_documents_on(on: bool) {
+    RGB_WHITE_NEW_DOCUMENTS.store(on, std::sync::atomic::Ordering::Relaxed);
+}
+
+fn rgb_white_new_documents() -> bool {
+    RGB_WHITE_NEW_DOCUMENTS.load(std::sync::atomic::Ordering::Relaxed)
 }
 
 /// The presets of the category `name` (any case), or None for no such category.
@@ -587,7 +602,8 @@ pub fn find(s: &Session, name: &str) -> Option<DocSettings> {
 impl Session {
     /// New Document's starting settings: Letter in Preferences ▸ Units ▸ General.
     fn default_settings(&self) -> DocSettings {
-        DocSettings { units: self.default_units(), ..DocSettings::default() }
+        let background = if rgb_white_new_documents() { Background::White } else { Background::Transparent };
+        DocSettings { units: self.default_units(), background, ..DocSettings::default() }
     }
 }
 

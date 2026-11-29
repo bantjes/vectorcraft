@@ -80,11 +80,17 @@ the libraries' own tests keep upstream's defaults. Read `main.rs` first when por
 - Rotate opens on 90°, then on the last angle. Scale, Reflect and Shear reopen on their last
   values.
 - The grid and Snap to Grid follow the ruler origin.
+- Each document has its own grid: Preferences › Guides & Grid › Grid shows and changes the active
+  document's grid (and the one new documents start with), not every open document's.
+- Scale: a link button right of Horizontal and Vertical replaces Uniform; while linked, a number
+  typed in either goes in both.
+- Shape dialogs (Rectangle, Ellipse, Triangle, Rounded Rectangle) list Width before Height.
 - Outline Stroke leaves only the outline (Expand still keeps the fill).
 - Object › Path › Nodes at Extrema.
 
 ## Files, export and clipboard
-- New documents save as PDF by default.
+- New documents save as PDF by default, and every New Document preset (Home's quick-start sizes
+  too) starts in RGB on a white background.
 - Export As lists TIFF, PNG, JPEG, PDF and SVG first, and remembers the last format.
 - Long drop-down lists show a scroll bar.
 - File › Export › Export As TIFF… goes straight to the file, then the TIFF options.
@@ -92,6 +98,8 @@ the libraries' own tests keep upstream's defaults. Read `main.rs` first when por
   RGB (1998).
 - Copy on macOS puts PDF, SVG and PNG on the clipboard, not SVG code as text, so InDesign pastes
   art.
+- Cmd-V and its variants paste art, pictures and PDFs when the macOS menu bar takes the shortcut
+  (it gives the window no key-up for a Command chord, so the menu reports the release).
 
 ## Community fixes brought in by hand
 - Outline Stroke huge-width panic.

@@ -51,6 +51,24 @@ fn cmd_shift_v_pastes_in_place() {
     assert_ne!(last_object_bounds(&app), (10.0, 20.0), "Cmd+V pastes offset or centred");
 }
 
+/// The macOS menu bar takes ⌘V as Paste's key equivalent. With no text on the clipboard (art
+/// Vectorcraft or another app copied as PDF, SVG and PNG), it reports the release alone: that is
+/// one paste, and the window's own release of V, if AppKit sends one, is the same paste.
+#[test]
+fn a_menu_bar_paste_of_art_pastes_once() {
+    let cmd = Modifiers::COMMAND;
+    let mut chord = shortcuts::PasteChord::default();
+    let menu = crate::native_menu::key_events(egui::KeyboardShortcut::new(cmd, Key::V), || None);
+    assert_eq!(chord.textless_paste(&menu), Some(cmd), "the menu's release pastes");
+    let window = Event::Key { key: Key::V, physical_key: Some(Key::V), pressed: false, repeat: false, modifiers: cmd };
+    assert_eq!(chord.textless_paste(std::slice::from_ref(&window)), None, "the window's release is the same paste");
+    // The next ⌘V pastes again.
+    assert_eq!(chord.textless_paste(&menu), Some(cmd));
+    // Cmd+Shift+V from the menu bar: Paste in Place.
+    let menu = crate::native_menu::key_events(egui::KeyboardShortcut::new(cmd | Modifiers::SHIFT, Key::V), || None);
+    assert_eq!(chord.textless_paste(&menu).map(shortcuts::paste_command), Some("edit.pasteInPlace"));
+}
+
 #[test]
 fn a_paste_takes_the_command_of_the_v_chord_held() {
     let cmd = Modifiers::COMMAND;
